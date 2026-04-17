@@ -1,0 +1,20 @@
+# Datasets
+imagenette2-320/
+imagenette2-320.tgz
+imagenetdata/
+
+# Attack Results
+*.pt
+*_summary.txt
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+env/
+venv/
+.env
+
+# MacOS
+.DS_Store
