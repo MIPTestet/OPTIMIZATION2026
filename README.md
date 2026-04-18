@@ -20,7 +20,7 @@ This branch contains:
    - **Baseline** ([black_box/baseline/main.py](black_box/baseline/main.py))
      `Imagenette → FW Black-Box (cold-start) → adversarial`
    - **Hybrid** ([black_box/hybrid/main.py](black_box/hybrid/main.py))
-     `Imagenette → FW White-Box on ResNet50 (surrogate) → x_wb → FW Black-Box on Inception v3 (target) → adversarial`
+     `Imagenette → FW White-Box on surrogate → x_wb → FW Black-Box on target → adversarial`
 3. Evaluation & plots ([black_box/eval/plot.py](black_box/eval/plot.py)) — all
    visualisation happens post-hoc from the saved `.pt` files, so no CPU is
    wasted rendering during the attack.
@@ -35,61 +35,142 @@ pip install -r requirements.txt
 ./run_comparison.sh full-targeted  # 50 samples targeted
 ```
 
-The script downloads Imagenette on first run, then executes:
-1. `python -m black_box.baseline.main ...` → `runs/<preset>/baseline.pt`
-2. `python -m black_box.hybrid.main   ...` → `runs/<preset>/hybrid.pt`
-3. `python -m black_box.eval.plot     ...` → `runs/<preset>/plots/*.png`
+The script downloads Imagenette on first run, then executes (with the chosen
+config):
 
-## Manual invocation
+1. `python -m black_box.baseline.main --config <yaml>` → `<results_dir>/baseline.pt`
+2. `python -m black_box.hybrid.main   --config <yaml>` → `<results_dir>/hybrid.pt`
+3. `python -m black_box.eval.plot     --config <yaml>` → `<results_dir>/plots/*.png`
 
-```bash
-python -m black_box.baseline.main \
-    --data_dir imagenette2-320/val \
-    --num_samples 50 \
-    --att_iter 1000 \
-    --eps 0.05 \
-    --output baseline.pt
+You can also pass a custom config path directly:
+`./run_comparison.sh configs/hf_vit.yaml`.
 
-python -m black_box.hybrid.main \
-    --data_dir imagenette2-320/val \
-    --num_samples 50 \
-    --att_iter 1000 \
-    --wb_iter 20 \
-    --eps 0.05 \
-    --output hybrid.pt
+## Configuration
 
-python -m black_box.eval.plot \
-    --baseline baseline.pt --hybrid hybrid.pt --out plots/
+All knobs live in a single YAML per experiment (see [configs/](configs/)). The
+three scripts (`baseline`, `hybrid`, `eval`) read the same config, so results
+land in a consistent directory and you can't accidentally pair a baseline `.pt`
+with a mismatched hybrid `.pt`.
+
+Example ([configs/full_untargeted.yaml](configs/full_untargeted.yaml)):
+
+```yaml
+paths:
+  data_dir: imagenette2-320/val
+  results_dir: runs/full_untargeted
+
+runtime:
+  num_samples: 50
+  seed: 42
+  log_every: 50
+
+attack:
+  eps: 0.05
+  order: inf          # 'inf' or '2'
+  targeted: false
+  att_iter: 1000
+  att_lr: 0.01
+  grad_est_batch_size: 25
+  delta: 0.01
+  q_limit: 50000
+  beta1: 0.99
+  sensing_type: gaussian
+
+white_box:            # used by hybrid/main.py only
+  iter: 20
+  lr: 0.1
+  beta1: 0.99
+  batch: 8
+
+hybrid:
+  extra_noise: false  # true => add U(-eps, eps) noise after WB
+
+target_model:
+  backend: torchvision
+  name: inception_v3
+
+surrogate_model:
+  backend: torchvision
+  name: resnet50
 ```
 
-### Important flags
+### Config sections
 
-| Flag | Default | Meaning |
-|------|---------|---------|
-| `--bb_model` | `inception_v3` | Target model for the Black-Box attack |
-| `--wb_model` *(hybrid only)* | `resnet50` | Surrogate model for the White-Box stage |
-| `--targeted 0/1` | `0` | 0 = untargeted, 1 = targeted (random class) |
-| `--order inf/2` | `inf` | Perturbation norm |
-| `--eps` | `0.05` | Perturbation budget |
-| `--att_iter` | `1000` | Max BB iterations per sample |
-| `--grad_est_batch_size` | `25` | # antithetic Gaussian samples (→ `2*b` queries/iter) |
-| `--delta` | `0.01` | Finite-difference step size |
-| `--q_limit` | `50000` | Per-sample query budget |
-| `--log_every` | `50` | BB-iteration logging cadence |
-| `--extra_noise 0/1` *(hybrid)* | `0` | Add uniform `U(-eps, eps)` noise after WB |
-| `--quiet` | off | Suppress per-iteration logs (tqdm + summary still shown) |
+| Section | Purpose |
+|---|---|
+| `paths` | `data_dir`, `results_dir`, `plots_dir` (defaults to `results_dir/plots`), `baseline_pt`, `hybrid_pt` filenames |
+| `runtime` | `cuda_visible_devices`, `seed`, `num_samples`, `log_every`, `quiet` |
+| `attack` | Black-Box FW: `eps`, `order`, `targeted`, `att_iter`, `att_lr`, `grad_est_batch_size`, `delta`, `q_limit`, `beta1`, `sensing_type` |
+| `white_box` | Surrogate WB (hybrid only): `eps` (defaults to `attack.eps`), `iter`, `lr`, `beta1`, `batch` |
+| `hybrid` | `extra_noise` (uniform exploration noise after WB, off by default) |
+| `target_model` | Target model for BB: `backend`, `name`, optional `image_size`, `trust_remote_code` |
+| `surrogate_model` | Surrogate for WB stage (hybrid only): same fields as `target_model` |
+
+### Model backends
+
+Both `target_model` and `surrogate_model` accept two backends:
+
+- **`torchvision`** — names: `resnet50`, `inception_v3` (default ImageNet-1K weights,
+  native image sizes 224 / 299).
+- **`transformers`** — any `AutoModelForImageClassification` model id from the
+  HuggingFace Hub. The image processor contributes the mean/std/image_size
+  automatically. Requires `pip install transformers`.
+
+HuggingFace example ([configs/hf_vit.yaml](configs/hf_vit.yaml)):
+
+```yaml
+target_model:
+  backend: transformers
+  name: google/vit-base-patch16-224
+surrogate_model:
+  backend: torchvision
+  name: resnet50
+```
+
+### One-off overrides
+
+Instead of editing YAML, use repeated `--set KEY=VALUE` flags with dotted keys:
+
+```bash
+python -m black_box.baseline.main --config configs/smoke.yaml \
+    --set runtime.num_samples=10 \
+    --set attack.att_iter=500 \
+    --set paths.results_dir=runs/my_test
+```
+
+`--print-config` dumps the resolved config (after YAML + overrides) and exits —
+handy for verifying what a run will actually use:
+
+```bash
+python -m black_box.baseline.main --config configs/smoke.yaml --print-config
+```
+
+### CUDA device selection
+
+Set `runtime.cuda_visible_devices` in the YAML (or via `--set`) to pin the run
+to a specific GPU. The loader applies `CUDA_VISIBLE_DEVICES` before any CUDA
+call, so `pick_device()` observes the right set:
+
+```yaml
+runtime:
+  cuda_visible_devices: "0,1"
+```
 
 ## Outputs
 
-Each run writes:
-- `<output>.pt` — PyTorch dict with per-sample adversarial tensors,
-  `success_per_iter` / `loss_per_iter` / `query_per_iter` curves `[N, T]`, the
-  warm-start tensor, attack config and summary stats.
-- `<output>.pt.log.jsonl` — one JSON line per sample (id, labels, success,
-  stop_iter, stop_query, final_loss, L_inf, L_2, wall-time) + a final
-  `summary` line.
+Each run writes into `paths.results_dir`:
 
-`black_box/eval/plot.py` consumes two `.pt` files and produces, in `--out`:
+- `baseline.pt` / `hybrid.pt` — PyTorch dict with per-sample adversarial
+  tensors, `success_per_iter` / `loss_per_iter` / `query_per_iter` curves
+  `[N, T]`, the warm-start tensor, attack config and summary stats.
+- `baseline.pt.log.jsonl` / `hybrid.pt.log.jsonl` — one JSON line per sample
+  (id, labels, success, stop_iter, stop_query, final_loss, L_inf, L_2,
+  wall-time) + a final `summary` line.
+- `baseline.config.yaml` / `hybrid.config.yaml` — resolved config snapshot for
+  reproducibility.
+
+`black_box/eval/plot.py` then produces, in `plots_dir`:
+
 - `success_vs_iter.png` — cumulative success rate vs iteration (**required**)
 - `loss_vs_iter.png` — mean attack loss vs iteration (**required**)
 - `success_vs_queries.png` — success rate as a function of model queries
@@ -111,15 +192,21 @@ OPTIMIZATION2026/
 ├── main.py                         # white-box-only CLI (preserved from white-box branch)
 ├── run_comparison.sh               # end-to-end baseline vs hybrid driver
 ├── requirements.txt
+├── configs/
+│   ├── smoke.yaml
+│   ├── full_untargeted.yaml
+│   ├── full_targeted.yaml
+│   └── hf_vit.yaml                 # HuggingFace backend example
 └── black_box/
     ├── common/
+    │   ├── config.py               # Config dataclasses + YAML loader + --set overrides
+    │   ├── cli.py                  # --config / --set / --print-config argparse
     │   ├── fw_white.py             # copy of fw_attack.py imported by hybrid
     │   ├── fw_black.py             # FrankWolfeBlackBoxAttack (warm-start capable)
-    │   ├── models.py               # NormalizedModel + build_model('resnet50'|'inception_v3')
+    │   ├── models.py               # NormalizedModel + torchvision / transformers dispatch
     │   ├── pipeline.py             # label remap, correctness filtering, target generation
     │   ├── metrics.py              # IterationTracker (per-iter loss/success/query)
-    │   ├── runner.py               # shared BB evaluation loop + JSONL logging
-    │   └── cli.py                  # common argparse + logging setup
+    │   └── runner.py               # shared BB evaluation loop + JSONL logging
     ├── baseline/main.py            # Baseline pipeline entrypoint
     ├── hybrid/main.py              # Hybrid pipeline entrypoint
     └── eval/plot.py                # post-hoc plotting & summary
@@ -153,8 +240,7 @@ Look at `summary.txt` for the bottom line. Then cross-check with the plots:
 - **Hybrid wins if** `success_vs_iter` (and `success_vs_queries`) of the hybrid
   curve sits above the baseline curve, and `mean_iter_success` /
   `mean_query_success` are lower for hybrid.
-- If not, it's usually because the surrogate (ResNet50) and target (Inception
-  v3) transfer poorly at this `ε`: `wb_success_rate` in hybrid's meta will be
-  high but the BB-side success at `t=0` (from `loss_per_iter` /
-  `success_per_iter`) will be close to zero. Increase `--wb_iter` or raise
-  `--wb_eps` slightly.
+- If not, it's usually because the surrogate and target transfer poorly at
+  this `ε`: `wb_success_rate` in hybrid's meta will be high but the BB-side
+  success at `t=0` (from `loss_per_iter` / `success_per_iter`) will be close
+  to zero. Increase `white_box.iter` or raise `white_box.eps` slightly.

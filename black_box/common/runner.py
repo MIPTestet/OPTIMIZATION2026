@@ -19,6 +19,8 @@ import numpy as np
 import torch
 from tqdm import tqdm
 
+from .cli import resolve_order
+from .config import Config
 from .fw_black import FrankWolfeBlackBoxAttack
 
 logger = logging.getLogger(__name__)
@@ -37,6 +39,22 @@ class BBConfig:
     sensing_type: str
     targeted: bool
     log_every: int
+
+
+def bb_config_from(cfg: Config) -> "BBConfig":
+    return BBConfig(
+        eps=cfg.attack.eps,
+        order=resolve_order(cfg.attack.order),
+        att_iter=cfg.attack.att_iter,
+        att_lr=cfg.attack.att_lr,
+        grad_est_batch_size=cfg.attack.grad_est_batch_size,
+        delta=cfg.attack.delta,
+        q_limit=cfg.attack.q_limit,
+        beta1=cfg.attack.beta1,
+        sensing_type=cfg.attack.sensing_type,
+        targeted=cfg.attack.targeted,
+        log_every=cfg.runtime.log_every,
+    )
 
 
 def run_bb_loop(

@@ -1,52 +1,49 @@
 """
-File: black_box/common/cli.py — Shared argparse + logging setup.
+File: black_box/common/cli.py — Common argparse, logging and device setup.
+
+All pipeline scripts use the same --config / --set / --print-config interface.
+Individual attack parameters live in the YAML config, not on the CLI.
 """
+
+from __future__ import annotations
 
 import argparse
 import logging
 import sys
+from pathlib import Path
 
 import numpy as np
 import torch
 
 
-def add_common_bb_args(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--data_dir", required=True, type=str,
-                        help="Path to Imagenette/ImageNet val folder (ImageFolder format).")
-    parser.add_argument("--output", required=True, type=str,
-                        help="Output .pt file path.")
-    parser.add_argument("--num_samples", default=50, type=int)
-    parser.add_argument("--seed", default=42, type=int)
-
-    parser.add_argument("--bb_model", default="inception_v3", type=str,
-                        choices=["inception_v3", "resnet50"],
-                        help="Target model for the black-box attack.")
-
-    # Attack params
-    parser.add_argument("--eps", default=0.05, type=float)
-    parser.add_argument("--att_iter", default=1000, type=int)
-    parser.add_argument("--att_lr", default=0.01, type=float)
-    parser.add_argument("--grad_est_batch_size", default=25, type=int)
-    parser.add_argument("--delta", default=0.01, type=float)
-    parser.add_argument("--q_limit", default=50000, type=int)
-    parser.add_argument("--beta1", default=0.99, type=float)
-    parser.add_argument("--sensing_type", default="gaussian",
-                        choices=["gaussian", "sphere"])
-    parser.add_argument("--order", default="inf", choices=["inf", "2"])
-    parser.add_argument("--targeted", default=0, type=int, choices=[0, 1])
-
-    # Logging
-    parser.add_argument("--log_every", default=50, type=int,
-                        help="Log attack progress every N iterations (0 = never).")
-    parser.add_argument("--quiet", action="store_true",
-                        help="Hide per-iteration attack logs (tqdm + final summary still shown).")
+def add_config_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--config", required=True, type=str,
+        help="Path to YAML config file (see configs/ for examples).",
+    )
+    parser.add_argument(
+        "--set", dest="set_overrides", action="append", default=[],
+        metavar="KEY=VALUE",
+        help="Override config values, repeatable. Use dotted keys, e.g. "
+             "--set runtime.num_samples=10 --set attack.att_iter=500.",
+    )
+    parser.add_argument(
+        "--print-config", action="store_true",
+        help="Print resolved config (YAML) and exit.",
+    )
 
 
 def resolve_order(arg_order: str):
-    return np.inf if arg_order == "inf" else 2
+    arg_order = str(arg_order).lower()
+    if arg_order == "inf":
+        return np.inf
+    if arg_order == "2":
+        return 2
+    raise ValueError(f"Unsupported order: {arg_order!r}; expected 'inf' or '2'.")
 
 
 def pick_device() -> torch.device:
+    """Select device AFTER CUDA_VISIBLE_DEVICES is applied by load_config()."""
     if torch.cuda.is_available():
         return torch.device("cuda")
     if hasattr(torch.backends, "mps") and torch.backends.mps.is_available():
@@ -58,16 +55,29 @@ def setup_logging(quiet: bool) -> None:
     level = logging.WARNING if quiet else logging.INFO
     handler = logging.StreamHandler(sys.stdout)
     handler.setFormatter(
-        logging.Formatter("%(asctime)s | %(levelname)-5s | %(message)s",
-                          datefmt="%H:%M:%S")
+        logging.Formatter(
+            "%(asctime)s | %(levelname)-5s | %(message)s",
+            datefmt="%H:%M:%S",
+        )
     )
     root = logging.getLogger()
     root.handlers.clear()
     root.addHandler(handler)
     root.setLevel(level)
-    # Always show INFO from our own package, even in quiet mode, so the summary
-    # banner is visible.
+    # Always surface INFO-level messages from our package so the summary
+    # banner is visible even in --quiet mode.
     logging.getLogger("black_box").setLevel(logging.INFO)
+
+
+def device_label(device: torch.device) -> str:
+    if device.type == "cuda":
+        try:
+            idx = torch.cuda.current_device()
+            name = torch.cuda.get_device_name(idx)
+            return f"cuda:{idx} ({name})"
+        except Exception:
+            return "cuda"
+    return str(device)
 
 
 def banner(title: str, lines: list) -> str:
@@ -76,10 +86,8 @@ def banner(title: str, lines: list) -> str:
     return f"{sep}\n  {title}\n{sep}\n{body}\n{sep}"
 
 
-def device_label(device: torch.device) -> str:
-    if device.type == "cuda":
-        try:
-            return f"cuda:{torch.cuda.current_device()} ({torch.cuda.get_device_name()})"
-        except Exception:
-            return "cuda"
-    return str(device)
+def write_config_snapshot(cfg_yaml: str, results_dir: str, name: str) -> None:
+    """Dump the resolved config next to results so runs are reproducible."""
+    d = Path(results_dir)
+    d.mkdir(parents=True, exist_ok=True)
+    (d / f"{name}.config.yaml").write_text(cfg_yaml)

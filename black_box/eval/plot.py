@@ -14,14 +14,18 @@ Produces in the --out directory:
   * summary.txt / summary.json
 
 Usage:
-    python -m black_box.eval.plot --baseline baseline.pt --hybrid hybrid.pt \
+    # Config-driven (preferred — derives paths from the same YAML used for
+    # the attack runs, so you can't point at the wrong .pt by accident):
+    python -m black_box.eval.plot --config configs/smoke.yaml
+
+    # Ad-hoc (bypass config and pass .pt files directly):
+    python -m black_box.eval.plot --baseline baseline.pt --hybrid hybrid.pt \\
                                   --out plots/
 """
 
 import argparse
 import json
 import logging
-import math
 from pathlib import Path
 
 import matplotlib
@@ -30,6 +34,8 @@ matplotlib.use("Agg")  # headless rendering — no GUI, no CPU spent on display
 import matplotlib.pyplot as plt
 import numpy as np
 import torch
+
+from black_box.common.config import baseline_output, hybrid_output, load_config, plots_dir
 
 logger = logging.getLogger("black_box.eval")
 
@@ -40,12 +46,44 @@ LABEL_HYBRID = "White-Box + Noise + FW Black-Box"
 
 def parse_args():
     p = argparse.ArgumentParser(formatter_class=argparse.ArgumentDefaultsHelpFormatter)
-    p.add_argument("--baseline", required=True, type=str)
-    p.add_argument("--hybrid", required=True, type=str)
-    p.add_argument("--out", default="plots", type=str)
+    p.add_argument("--config", type=str, default=None,
+                   help="YAML config; derives --baseline/--hybrid/--out from paths.* "
+                        "(same config used for the attack runs).")
+    p.add_argument("--set", dest="set_overrides", action="append", default=[],
+                   metavar="KEY=VALUE",
+                   help="Override config values (same syntax as the attack scripts).")
+    p.add_argument("--baseline", type=str, default=None,
+                   help="Path to baseline .pt (overrides the config).")
+    p.add_argument("--hybrid", type=str, default=None,
+                   help="Path to hybrid .pt (overrides the config).")
+    p.add_argument("--out", type=str, default=None,
+                   help="Output directory for plots (overrides the config).")
     p.add_argument("--examples", default=6, type=int,
                    help="Number of sample rows in examples_*.png.")
     return p.parse_args()
+
+
+def _resolve_paths(args) -> tuple[Path, Path, Path]:
+    """Merge --config + explicit overrides into (baseline_pt, hybrid_pt, out_dir)."""
+    base = hyb = out = None
+    if args.config:
+        cfg = load_config(args.config, args.set_overrides)
+        base = baseline_output(cfg)
+        hyb = hybrid_output(cfg)
+        out = plots_dir(cfg)
+    if args.baseline:
+        base = Path(args.baseline)
+    if args.hybrid:
+        hyb = Path(args.hybrid)
+    if args.out:
+        out = Path(args.out)
+    if base is None or hyb is None or out is None:
+        raise SystemExit(
+            "Need either --config or all of --baseline/--hybrid/--out "
+            "(or --config with individual overrides)."
+        )
+    out.mkdir(parents=True, exist_ok=True)
+    return base, hyb, out
 
 
 def _nanmean_over_samples(curve_nt: torch.Tensor) -> np.ndarray:
@@ -281,13 +319,12 @@ def main():
         format="%(asctime)s | %(levelname)-5s | %(message)s",
         datefmt="%H:%M:%S",
     )
-    out_dir = Path(args.out)
-    out_dir.mkdir(parents=True, exist_ok=True)
+    baseline_pt, hybrid_pt, out_dir = _resolve_paths(args)
 
-    logger.info("loading %s", args.baseline)
-    base = torch.load(args.baseline, map_location="cpu", weights_only=False)
-    logger.info("loading %s", args.hybrid)
-    hyb = torch.load(args.hybrid, map_location="cpu", weights_only=False)
+    logger.info("loading %s", baseline_pt)
+    base = torch.load(baseline_pt, map_location="cpu", weights_only=False)
+    logger.info("loading %s", hybrid_pt)
+    hyb = torch.load(hybrid_pt, map_location="cpu", weights_only=False)
 
     _plot_success_vs_iter(base, hyb, out_dir)
     _plot_loss_vs_iter(base, hyb, out_dir)
