@@ -1,0 +1,22 @@
+{
+  "baseline": {
+    "success_rate": 0.9459459185600281,
+    "num_success": 35,
+    "num_samples": 37,
+    "mean_iter_success": 265.6000061035156,
+    "mean_query_success": 13280.0,
+    "mean_linf_success": 0.050000011920928955,
+    "mean_l2_success": 21.749679565429688,
+    "wall_clock_sec": 212.08812713623047
+  },
+  "hybrid": {
+    "success_rate": 0.9666666388511658,
+    "num_success": 29,
+    "num_samples": 30,
+    "mean_iter_success": 277.4827575683594,
+    "mean_query_success": 13874.1376953125,
+    "mean_linf_success": 0.05000001937150955,
+    "mean_l2_success": 21.842609405517578,
+    "wall_clock_sec": 171.26496052742004
+  }
+}

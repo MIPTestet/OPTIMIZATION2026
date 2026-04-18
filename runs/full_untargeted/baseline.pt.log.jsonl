@@ -1,0 +1,2 @@
+{"event": "sample", "sample_id": 0, "orig_label": 569, "target_label": 569, "success": true, "stop_iter": 476, "stop_query": 23800, "final_loss": 1.718377947807312, "l_inf": 0.022351890802383423, "l_2": 4.189667224884033, "time_sec": 6.549180030822754}
+{"event": "sample", "sample_id": 1, "orig_label": 217, "target_label": 217, "success": true, "stop_iter": 45, "stop_query": 2250, "final_loss": 1.080400824546814, "l_inf": 0.006926089525222778, "l_2": 2.1205012798309326, "time_sec": 0.6114287376403809}

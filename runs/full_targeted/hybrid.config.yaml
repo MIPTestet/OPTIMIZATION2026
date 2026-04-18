@@ -1,0 +1,41 @@
+paths:
+  data_dir: imagenette2-320/val
+  results_dir: runs/full_targeted
+  plots_dir: runs/full_targeted/plots
+  baseline_pt: baseline.pt
+  hybrid_pt: hybrid.pt
+runtime:
+  cuda_visible_devices: '0'
+  seed: 42
+  num_samples: 50
+  log_every: 50
+  quiet: false
+attack:
+  eps: 0.05
+  order: inf
+  targeted: true
+  att_iter: 1000
+  att_lr: 0.8
+  grad_est_batch_size: 25
+  delta: 0.01
+  q_limit: 50000
+  beta1: 0.999
+  sensing_type: gaussian
+white_box:
+  eps: 0.06
+  iter: 40
+  lr: 0.1
+  beta1: 0.9
+  batch: 8
+hybrid:
+  extra_noise: false
+target_model:
+  backend: torchvision
+  name: inception_v3
+  image_size: null
+  trust_remote_code: false
+surrogate_model:
+  backend: torchvision
+  name: resnet50
+  image_size: null
+  trust_remote_code: false

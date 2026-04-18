@@ -9,6 +9,7 @@ runtime:
   num_samples: 50
   seed: 42
   log_every: 50
+  cuda_visible_devices: 0
 
 attack:
   eps: 0.05
@@ -19,7 +20,7 @@ attack:
   grad_est_batch_size: 25
   delta: 0.01
   q_limit: 50000
-  beta1: 0.99
+  beta1: 0.999
   sensing_type: gaussian
 
 white_box:

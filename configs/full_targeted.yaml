@@ -10,24 +10,26 @@ runtime:
   num_samples: 50
   seed: 42
   log_every: 50
+  cuda_visible_devices: "0"
 
 attack:
   eps: 0.05
   order: inf
   targeted: true
   att_iter: 1000
-  att_lr: 0.01
+  att_lr: 0.8
   grad_est_batch_size: 25
   delta: 0.01
   q_limit: 50000
-  beta1: 0.99
+  beta1: 0.999
   sensing_type: gaussian
 
 white_box:
-  iter: 20
+  iter: 40
   lr: 0.1
-  beta1: 0.99
+  beta1: 0.9
   batch: 8
+  eps: 0.06
 
 hybrid:
   extra_noise: false

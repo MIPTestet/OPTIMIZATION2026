@@ -1,0 +1,9 @@
+Metric                       |   Baseline |     Hybrid
+--------------------------------------------------------
+Success rate                 |      0.946 |      0.967
+  (succ / total)             |   35/37    |   29/30   
+Mean iter (succ)             |      265.6 |      277.5
+Mean queries (succ)          |    13280.0 |    13874.1
+Mean L_inf (succ)            |     0.0500 |     0.0500
+Mean L_2   (succ)            |    21.7497 |    21.8426
+Wall clock (sec)             |      212.1 |      171.3
