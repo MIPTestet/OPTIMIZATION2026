@@ -13,7 +13,7 @@ The attack logic is a 1:1 port of the original test_attack.py workflow:
   6. Save results
 
 Usage:
-    python main.py --data_dir path/to/imagenet/val --num_samples 100
+    python -m white_box.main --data_dir path/to/imagenet/val --num_samples 100
 """
 
 import os
@@ -27,7 +27,7 @@ import torch.nn as nn
 import numpy as np
 import torchvision.models as models
 
-from fw_attack import FW, get_dist
+from white_box.fw_attack import FW, get_dist
 from data import load_imagenet_subset
 
 

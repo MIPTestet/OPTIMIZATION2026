@@ -3,9 +3,10 @@ imagenette2-320/
 imagenette2-320.tgz
 imagenetdata/
 
-# Attack Results
+# Attack Results / Experiment Outputs
 *.pt
 *_summary.txt
+runs/
 
 # Python
 __pycache__/
