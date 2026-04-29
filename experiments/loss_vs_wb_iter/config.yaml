@@ -1,0 +1,38 @@
+paths:
+  data_dir: imagenette2-320/val
+  results_dir: experiments/loss_vs_wb_iter/runs
+  plots_dir: experiments/loss_vs_wb_iter
+
+runtime:
+  num_samples: 5  # For quick local testing
+  seed: 42
+  log_every: 50
+  quiet: true
+  hide_tqdm: true
+
+attack:
+  eps: 0.05
+  order: inf
+  targeted: true
+  att_iter: 20  # For quick local testing
+  att_lr: 0.8
+  grad_est_batch_size: 25
+  delta: 0.01
+  q_limit: 50000
+  beta1: 0.999
+  sensing_type: gaussian
+
+white_box:
+  iter: 20
+  lr: 0.1
+  beta1: 0.9
+  batch: 8
+  eps: 0.06
+
+target_model:
+  backend: transformers
+  name: google/vit-base-patch16-224
+
+surrogate_model:
+  backend: torchvision
+  name: resnet50
