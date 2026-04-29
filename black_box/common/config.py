@@ -54,6 +54,7 @@ class RuntimeCfg:
     num_samples: int = 50
     log_every: int = 50
     quiet: bool = False
+    hide_tqdm: bool = False
 
 
 @dataclass
