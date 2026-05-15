@@ -10,7 +10,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 from black_box.common.config import load_config, hybrid_output
 
 
-NOISE_SCALE = 7.0
+NOISE_SCALE = 5.0
+NUM_EXAMPLES = 2
 
 
 def _to_img(t: torch.Tensor) -> np.ndarray:
@@ -37,7 +38,7 @@ def main():
     cmd = [
         sys.executable, "-m", "black_box.hybrid.main",
         "--config", config_path,
-        "--set", "runtime.num_samples=4",
+        "--set", f"runtime.num_samples={NUM_EXAMPLES}",
     ]
     subprocess.run(cmd, check=True)
     res_path = hybrid_output(cfg)
@@ -53,7 +54,7 @@ def main():
     wb_vis = _amplify_noise(orig_images, x_wb, NOISE_SCALE)
     bb_vis = _amplify_noise(orig_images, adv_images, NOISE_SCALE)
 
-    num_examples = min(2, len(orig_images), len(adv_images), len(x_wb))
+    num_examples = min(NUM_EXAMPLES, len(orig_images), len(adv_images), len(x_wb))
     fig, axes = plt.subplots(num_examples, 3, figsize=(9, 3 * num_examples))
 
     if num_examples == 1:
@@ -62,20 +63,32 @@ def main():
     for i in range(num_examples):
         axes[i, 0].imshow(_to_img(orig_images[i]))
         axes[i, 0].axis("off")
-        if i == 0:
-            axes[i, 0].set_title("Original Image")
 
         axes[i, 1].imshow(_to_img(wb_vis[i]))
         axes[i, 1].axis("off")
-        if i == 0:
-            axes[i, 1].set_title("After White-Box (noise x5)")
 
         axes[i, 2].imshow(_to_img(bb_vis[i]))
         axes[i, 2].axis("off")
-        if i == 0:
-            axes[i, 2].set_title("After Black-Box (noise x5)")
 
-    fig.tight_layout()
+    axes[-1, 0].text(
+        0.5, -0.08, "Original",
+        transform=axes[-1, 0].transAxes,
+        ha="center", va="top", fontsize=18
+    )
+
+    axes[-1, 1].text(
+        0.5, -0.08, "After white-box\n(noise x5)",
+        transform=axes[-1, 1].transAxes,
+        ha="center", va="top", fontsize=18
+    )
+
+    axes[-1, 2].text(
+        0.5, -0.08, "After black-box\n(noise x5)",
+        transform=axes[-1, 2].transAxes,
+        ha="center", va="top", fontsize=18
+    )
+
+    fig.tight_layout(rect=[0, 0.06, 1, 1])
 
     out_path = Path("experiments/visualize_noise/visualize_noise.png")
     plt.savefig(out_path, dpi=150)
