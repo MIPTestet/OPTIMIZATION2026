@@ -19,7 +19,7 @@ def main():
     if torch.cuda.is_available():
         torch.cuda.manual_seed_all(cfg.runtime.seed)
     
-    wb_iters = [5, 10, 20, 30, 40]
+    wb_iters = [i for i in range(10, 1000, 20)]
     hybrid_losses = []
     hybrid_srs = []
 
@@ -28,7 +28,7 @@ def main():
         "python3", "-m", "black_box.baseline.main",
         "--config", config_path
     ]
-    subprocess.run(cmd_base, capture_output=True, check=True)
+    subprocess.run(cmd_base, check=True)
     res_base = torch.load(baseline_output(cfg), map_location="cpu", weights_only=False)
     baseline_loss = float(res_base["loss_per_iter"].nanmean(dim=0).cpu().numpy()[-1])
     baseline_sr = float(res_base["success_mask"].float().mean().item()) * 100
@@ -40,7 +40,7 @@ def main():
             "--config", config_path,
             "--set", f"white_box.iter={it}"
         ]
-        subprocess.run(cmd, capture_output=True, check=True)
+        subprocess.run(cmd, check=True)
         res_hyb = torch.load(hybrid_output(cfg), map_location="cpu", weights_only=False)
         
         loss_curve = res_hyb["loss_per_iter"].nanmean(dim=0).cpu().numpy()

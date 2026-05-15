@@ -4,7 +4,7 @@ paths:
   plots_dir: experiments/loss_vs_wb_iter
 
 runtime:
-  num_samples: 5  # For quick local testing
+  num_samples: 400
   seed: 42
   log_every: 50
   quiet: true
@@ -14,7 +14,7 @@ attack:
   eps: 0.05
   order: inf
   targeted: true
-  att_iter: 20  # For quick local testing
+  att_iter: 400
   att_lr: 0.8
   grad_est_batch_size: 25
   delta: 0.01
@@ -25,13 +25,13 @@ attack:
 white_box:
   iter: 20
   lr: 0.1
-  beta1: 0.9
+  beta1: 0.5
   batch: 8
   eps: 0.06
 
 target_model:
-  backend: transformers
-  name: google/vit-base-patch16-224
+  backend: torchvision
+  name: inception_v3
 
 surrogate_model:
   backend: torchvision
