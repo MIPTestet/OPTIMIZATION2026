@@ -10,9 +10,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 from black_box.common.config import load_config, hybrid_output
 
 
+NOISE_SCALE = 7.0
+
+
 def _to_img(t: torch.Tensor) -> np.ndarray:
     """CHW float [0,1] tensor -> HWC float numpy for imshow."""
     return t.detach().cpu().clamp(0, 1).permute(1, 2, 0).numpy()
+
+
+def _amplify_noise(base: torch.Tensor, perturbed: torch.Tensor, scale: float) -> torch.Tensor:
+    """Visualize the image with amplified perturbation: base + scale * (perturbed - base)."""
+    return (base + scale * (perturbed - base)).clamp(0, 1)
 
 
 def main():
@@ -42,7 +50,10 @@ def main():
     if x_wb is None:
         raise RuntimeError("x_wb was not found in hybrid.pt meta; cannot render the WB stage.")
 
-    num_examples = min(4, len(orig_images), len(adv_images), len(x_wb))
+    wb_vis = _amplify_noise(orig_images, x_wb, NOISE_SCALE)
+    bb_vis = _amplify_noise(orig_images, adv_images, NOISE_SCALE)
+
+    num_examples = min(2, len(orig_images), len(adv_images), len(x_wb))
     fig, axes = plt.subplots(num_examples, 3, figsize=(9, 3 * num_examples))
 
     if num_examples == 1:
@@ -54,15 +65,15 @@ def main():
         if i == 0:
             axes[i, 0].set_title("Original Image")
 
-        axes[i, 1].imshow(_to_img(x_wb[i]))
+        axes[i, 1].imshow(_to_img(wb_vis[i]))
         axes[i, 1].axis("off")
         if i == 0:
-            axes[i, 1].set_title("After White-Box")
+            axes[i, 1].set_title("After White-Box (noise x5)")
 
-        axes[i, 2].imshow(_to_img(adv_images[i]))
+        axes[i, 2].imshow(_to_img(bb_vis[i]))
         axes[i, 2].axis("off")
         if i == 0:
-            axes[i, 2].set_title("After Black-Box")
+            axes[i, 2].set_title("After Black-Box (noise x5)")
 
     fig.tight_layout()
 
